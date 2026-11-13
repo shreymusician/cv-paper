@@ -1,0 +1,389 @@
+==============================================================================
+ CAM RESEARCH  -  MANUAL
+ Task owner: NIVEA
+ ESP32-CAM tests and picture collection for the research paper
+==============================================================================
+
+Hi Nivea!  This file tells you everything to do, step by step. Read it once
+fully before you start. Nothing here needs coding: you flash three ready-made
+programs (sketches) to the AI-Thinker ESP32-CAM and use a web page on your
+phone or laptop.
+
+IMPORTANT - TIME: the paper deadline is very close (14 Nov, "Anywhere on
+Earth" time). If you are short on time, follow the PRIORITY LIST right below
+and skip the rest.
+
+------------------------------------------------------------------------------
+ PRIORITY LIST (do these in this order; stop when time runs out)
+------------------------------------------------------------------------------
+  1. Part 3  - Camera check (10 minutes).                      MUST DO
+  2. Part 4  - Collect pictures: at least 60 healthy and 60 diseased,
+               better 100 + 100.                              MUST DO
+  3. Part 5  - Test A (camera speed) and Test C (live stream rate),
+               at 1 metre.                                    MUST DO
+  4. Part 5  - Test B (picture delivery) at 1 metre, then Test D
+               (5-minute stability log).                      SHOULD DO
+  5. Part 5  - Range test (1 m, 5 m, 10 m) and reconnect test.   NICE TO HAVE
+  6. Part 5  - 30-minute soak test and "rover motors on" test.   NICE TO HAVE
+  Then send everything back (Part 6).
+
+------------------------------------------------------------------------------
+ WHY WE ARE DOING THIS (so you understand what the numbers are for)
+------------------------------------------------------------------------------
+ * The paper's plant-health model (healthy / diseased) was only tested on
+   public picture sets. The reviewers will ask: "does it work on pictures from
+   YOUR camera?"  The pictures you collect answer that.
+ * The paper also calls the rover "real-time", but nothing about speed has been
+   measured yet. The tests in Part 5 give honest numbers: pictures per second,
+   delay per picture, Wi-Fi signal, drops and reconnects.
+ * Honest numbers matter more than good-looking numbers. A bad result written
+   down truthfully is useful. A hidden or "fixed" result is not.
+
+------------------------------------------------------------------------------
+ WHAT YOU NEED
+------------------------------------------------------------------------------
+ Hardware
+  - AI-Thinker ESP32-CAM board with the camera (OV2640) fitted.
+  - A way to upload code:  either the ESP32-CAM-MB programmer board (easiest,
+    plug it into USB) or a USB-to-serial (FTDI) adapter with jumper wires.
+  - A good 5 V power source: USB port or charger that can give 2 A, and a short,
+    good USB cable. WEAK POWER IS THE NUMBER ONE CAUSE OF PROBLEMS.
+  - A phone that can make a mobile hotspot (2.4 GHz).
+  - A laptop (best for collecting pictures) or the phone itself.
+  - Real plants / leaves: healthy ones and clearly diseased ones.
+  - Optional: tape measure or a 30 cm ruler, a notebook, a power bank.
+
+ Software
+  - Arduino IDE 2.x (free, arduino.cc).
+  - The ESP32 board package, version 3.x:
+      File > Preferences > "Additional boards manager URLs" add
+      https://espressif.github.io/arduino-esp32/package_esp32_index.json
+      Then Tools > Board > Boards Manager > search "esp32" (by Espressif
+      Systems) > Install the 3.x version.
+      (The rover firmware used core 3.3.x, so keep to 3.x.)
+  - Nothing else. No extra libraries are needed.
+
+------------------------------------------------------------------------------
+ PART 1  -  HOW TO UPLOAD A SKETCH TO THE ESP32-CAM
+------------------------------------------------------------------------------
+ In Arduino IDE open the sketch (File > Open > pick the .ino file) and set:
+    Tools > Board            : "AI Thinker ESP32-CAM"
+                               (under esp32). If you cannot find it use
+                               "ESP32 Wrover Module".
+    Tools > PSRAM            : "Enabled"
+    Tools > Upload Speed     : 115200  (if uploads fail, this is the safe value)
+    Tools > Port             : the COM port that appears when you plug it in
+    Tools > Partition Scheme : "Huge APP (3MB No OTA/1MB SPIFFS)"
+                               (if that is not in the list, use the default)
+
+ If you use the ESP32-CAM-MB programmer board:
+    - Plug in USB, choose the port, press Upload. Done. If it says
+      "Connecting......" for a long time, hold the IO0 / BOOT button on the
+      programmer, press and release RST, then release IO0.
+
+ If you use an FTDI adapter (no MB board):
+    FTDI 5V  -> board 5V       FTDI GND -> board GND
+    FTDI TX  -> board U0R      FTDI RX  -> board U0T
+    ALSO connect board IO0 to GND with a jumper wire. (This puts the board in
+    "upload mode".)
+    1. Press the RST button on the board.   2. Press Upload in Arduino IDE.
+    3. When "Writing at ..." percentages appear, wait until it says done.
+    4. REMOVE the IO0-GND jumper.           5. Press RST again.
+    Forgetting step 4 is the most common mistake: the board then just waits
+    and nothing starts.
+
+ To see what the board says: Tools > Serial Monitor, set 115200 baud, press
+ RST. (If you see strange symbols the baud rate is wrong.)
+
+------------------------------------------------------------------------------
+ PART 2  -  PUT YOUR HOTSPOT NAME AND PASSWORD IN (do this once)
+------------------------------------------------------------------------------
+ 1. Switch on the mobile hotspot on the phone. SET IT TO 2.4 GHZ:
+      Android: Hotspot settings > AP band > 2.4 GHz
+      iPhone : Personal Hotspot > switch ON "Maximise Compatibility"
+    (The ESP32 cannot see 5 GHz Wi-Fi.) Use a simple hotspot name and
+    password: letters and numbers only.
+ 2. Open the file   _shared\wifi_config.h   in Notepad.
+    Change the two lines:
+        #define WIFI_SSID      "your hotspot name"
+        #define WIFI_PASSWORD  "your hotspot password"
+    Save the file.
+ 3. Double-click   sync_shared.bat   in the CAM RESEARCH folder. It copies the
+    settings into the three sketch folders. (If you forget this step the
+    sketches still contain the placeholder text and will not connect.)
+ 4. Do NOT send wifi_config.h to anyone afterwards (it has your password).
+
+ What happens if the hotspot cannot be joined: after 20 seconds the board makes
+ its OWN Wi-Fi called  CAM-RESEARCH  (password camresearch1). Join it from
+ the phone/laptop and open http://192.168.4.1 . The pages work the same, but
+ the Wi-Fi tests are then not valid for the hotspot - redo them on the hotspot.
+
+ How to open the page when the board IS on your hotspot:
+    The Serial Monitor prints a line like  http://192.168.43.57 . Type that
+    address into the browser of a device connected to the SAME hotspot.
+    (Phones that support it can also open http://camresearch.local )
+
+------------------------------------------------------------------------------
+ PART 3  -  SKETCH 00: CAMERA CHECK   (flash this first, 10 minutes)
+------------------------------------------------------------------------------
+ Folder: 00_Camera_Check   File: 00_Camera_Check.ino
+ 1. Upload it (Part 1). Open the Serial Monitor at 115200 and press RST.
+ 2. Wait about 15 seconds. You should see the chip info, "PSRAM: found", a
+    speed table for QVGA / VGA / SVGA, the flash LED blinking once, and at
+    the end:   RESULT: PASS
+ 3. If it says RESULT: FAIL, the screen lists what to check (power first, then
+    the camera ribbon cable, then PSRAM setting).
+ 4. SAVE THE OUTPUT: select all text in the Serial Monitor, copy, paste into a
+    text file called   00_camera_check.txt   and keep it. Take a photo of the
+    board with the camera attached too.
+
+------------------------------------------------------------------------------
+ PART 4  -  SKETCH 01: CAPTURE STATION  (collect the picture data set)
+------------------------------------------------------------------------------
+ Folder: 01_Capture_Station   File: 01_Capture_Station.ino
+
+ 4.1 SET UP
+   1. Upload 01_Capture_Station.ino. Open the Serial Monitor, press RST, and
+      copy the address it prints (http://192.168....).
+   2. Phone hotspot ON. Laptop (recommended) or phone on the same hotspot.
+   3. Open the address in the browser. You should see "Capture Station" and
+      a line at the top with the hotspot name, address and signal.
+   4. Press "Start live view" to see what the camera sees.
+   5. Browsers save pictures into the Downloads folder. On a laptop this is
+      simple. On a phone, Chrome may ask "allow multiple downloads" - say
+      Allow. Before you begin, create a folder on the laptop, e.g.
+      CAM_DATA\session_01\ , and move files into it at the end.
+
+ 4.2 THE PICTURE RULES  (very important for honest results)
+   a) Target: at least 60 healthy + 60 diseased pictures. Better: 100 + 100.
+      Take them from AS MANY DIFFERENT PLANTS AS POSSIBLE (aim for 10 or more
+      plants per class). Ten pictures of one leaf are worth much less than
+      ten leaves.
+   b) Crops: the model knows these crops - tomato, potato, pepper (bell
+      pepper), apple, corn, grape, strawberry, cherry, peach. Prefer them.
+      Other crops (chilli, brinjal, beans, etc.) are still welcome: write the
+      crop name in the Crop box. They will be reported separately.
+   c) The label must be RIGHT. "Diseased" means the plant clearly has a disease
+      (spots, mould, blight, curling...). "Healthy" means no symptoms. If you
+      or an agriculture expert are not sure, choose "Not sure" in "How do you
+      know the label?", or skip the plant. Wrong labels ruin the test.
+      Best: have someone who knows plants confirm each diseased plant.
+   d) Use REAL plants if possible. Photos shown on a screen or printed paper
+      are NOT the same thing (screen patterns, glare). If you must use them,
+      write the word "screen" or "print" in Notes. They will be kept separate.
+   e) Distance: the camera has fixed focus. Stay about 20 to 40 cm from the
+      leaf. Closer than 15 cm is usually blurry. The leaf should fill about
+      half of the picture.
+   f) Light: take pictures in sunlight, shade or cloudy light. Set the "Light"
+      box correctly each time you change. Avoid your own shadow on the leaf.
+      Flash LED: leave it OFF for the main set. (A few pictures with flash ON
+      are fine; the manifest records it.)
+   g) Keep the settings: VGA, quality 12. That is what the rover uses.
+   h) Vary things on purpose: different leaves, different angles, different
+      times of day, some pictures with soil or other leaves in the background.
+   i) DO NOT cherry-pick. Do not look at what the AI says while collecting
+      (we will not run the AI during collection). Only discard a picture if it
+      is clearly blurry, black, or the wrong plant - and then use
+      "Remove last row" and delete that file from Downloads.
+   j) Never rename or edit the picture files. The manifest depends on the names.
+
+ 4.3 HOW TO TAKE ONE PICTURE
+   1. Point the camera at the leaf. Check the live view.
+   2. In "Describe the plant": choose Healthy or Diseased, type the crop, type
+      a Plant ID (P01, P02 ... one ID per physical plant; same plant = same ID),
+      fill the others (distance, light, how the camera is held).
+   3. Press the big green "Capture and save picture" button. The file is
+      downloaded and a row is added to the table at the bottom.
+   4. The form remembers your last entries - you only change what changed.
+
+ 4.4 BURSTS (for testing the "scan" idea)
+   The dashboard decides about a plant by looking at several frames over a few
+   seconds, not just one. To test that we need short series of the same plant.
+   For about 10 plants (5 healthy + 5 diseased) use "Capture burst": 5 pictures,
+   1 second apart, camera held steady on the plant. Do this IN ADDITION to the
+   normal pictures.
+
+ 4.5 CAMERA ON THE ROVER (if the rover is available)
+   If the board is mounted on the rover, take about 20 pictures with the "Camera
+   is" box set to "On rover, stopped", and about 20 with "On rover, moving" (slow
+   speed, rover driven past the plants). Moving pictures may be blurry - keep
+   them anyway; that is exactly what we want to know.
+
+ 4.6 END OF EVERY SESSION
+   1. Press "Download manifest.csv" (the list of all pictures and labels).
+      Do this EVERY session; the table lives only inside that browser.
+   2. Move all .jpg files + the manifest into one session folder.
+   3. Count: the number of .jpg files must equal the number of rows. If they
+      differ, write the difference in notes.txt.
+   4. Do not press "Clear all rows" until the manifest is safely saved.
+
+------------------------------------------------------------------------------
+ PART 5  -  SKETCH 02: PERFORMANCE LAB  (speed, delay, stability, range)
+------------------------------------------------------------------------------
+ Folder: 02_Performance_Lab   File: 02_Performance_Lab.ino
+
+ 5.1 SET UP (same as Part 4.1, with 02_Performance_Lab.ino uploaded)
+   Open the printed address. The page has five tabs: 1 Camera speed, 2 Picture
+   delivery, 3 Live stream, 4 Stability / range, Results.
+   Keep the browser tab in the FOREGROUND and the laptop/phone awake during a
+   test. Run ONE test at a time. Do not open another page of the board.
+
+ 5.2 FIXED TEST CONDITIONS  (write them in notes.txt - see the form in Part 6)
+   - Phone with the hotspot and the laptop 1 metre from the board, nothing
+     between them (same table).
+   - No other phone or laptop on the hotspot, no video playing, no big
+     downloads. Switch off the phone's mobile-data heavy apps.
+   - The same USB power source for all tests.
+   - Hotspot on 2.4 GHz.
+
+ 5.3 THE TESTS
+ TEST A - CAMERA SPEED (tab 1)  [no Wi-Fi involved]  MUST DO
+   Choose sizes "QVGA, VGA, SVGA", quality "12", 100 pictures, 3 repeats,
+   press "Run camera speed test". Takes ~1 minute. Optional second run with
+   "QVGA to UXGA" and qualities "8, 12 and 20".
+   You get: pictures per second, time per picture, bytes per picture.
+
+ TEST B - PICTURE DELIVERY (tab 2)  SHOULD DO
+   The page asks for one picture, waits for it to arrive, asks again, for 30 s.
+   Run:  VGA / quality 12 / 30 s / tag "1m"   -> repeat 3 times.
+   Then once each:  QVGA, SVGA, XGA at quality 12 (tag "1m").
+   You get: pictures per second and the time from request to arrival
+   (average, 95th percentile, worst), plus the Wi-Fi signal.
+
+ TEST C - LIVE STREAM RATE (tab 3)  MUST DO
+   Run:  VGA / quality 12 / 30 s / tag "1m"  -> repeat 3 times.
+   Optional once each: QVGA, SVGA.
+   You get: frames per second, the time between frames, how many stalls
+   (gaps over half a second).
+
+ TEST D - STABILITY LOG (tab 4)  SHOULD DO
+   D1  5 minutes at 1 m: Duration 5, Tag "1m", Start logging.
+   D2  RANGE (nice to have): Start a 12-minute log. Tag "1m" for the first 3
+       minutes. Then carry the board (powered by a power bank) and change the
+       Tag to "5m" when you stand 5 metres from the phone, "10m" at 10 m, and
+       "15m" at 15 m, about 3 minutes each, in a straight line with nothing in
+       between. (Line of sight in the open is best. If you stand behind a wall,
+       use a tag like "10m_wall".) Measure distances with steps or a tape and
+       write down how.
+   D3  RECONNECT TEST (nice to have): start a 5-minute log at 1 m. At about
+       minute 2 switch the phone hotspot OFF for 20 seconds, then ON again.
+       The board should reconnect by itself. The result line shows how many
+       reconnects happened and the longest silence. Also note the board's own
+       "last_outage_ms" (it is in the raw log). Write down exactly what you did
+       and when.
+   D4  SOAK TEST (nice to have): 30 minutes at 1-2 m with Tag "soak".
+       Notice if the board gets very hot, the picture freezes, or it restarts
+       (the uptime would then go back to 0 in the raw log).
+   D5  ROVER MOTORS ON (nice to have, needs the rover): fix the board on the
+       rover, power it the way it is powered on the rover, run a 5-minute log
+       with Tag "motors_on" while the rover drives slowly. Compare with a log
+       with the motors off. Motor noise can cause Wi-Fi drops and brown-outs;
+       we want to know.
+
+ 5.4 AFTER EACH TEST
+   - Read the result line on the page, copy it into notes.txt.
+   - The row is added to the "Results" tab automatically.
+   - Download the raw files when offered (delivery_raw_*.csv, stability_raw_*.csv).
+   - At the END of the session press "Download results_summary.csv" on the
+     Results tab. Do not clear the table before you have saved it.
+   - Mistakes happen: if a test was disturbed (someone walked in between, the
+     hotspot slept, etc.) DO NOT delete it. Add a line in notes.txt saying
+     "run at 14:32 invalid because ..." and run it again.
+
+------------------------------------------------------------------------------
+ PART 6  -  WHAT TO SEND BACK
+------------------------------------------------------------------------------
+ Make one folder called  CAM_RESULTS  containing:
+   00_camera_check.txt            (Serial Monitor text from sketch 00)
+   pictures\                      (all .jpg files, untouched)
+   manifest_*.csv                 (from the Capture Station, every session)
+   results_summary_*.csv          (from the Performance Lab Results tab)
+   delivery_raw_*.csv, stability_raw_*.csv    (raw logs)
+   photos\                        (photo of the board + camera, photo of the
+                                   test set-up, photo of the rover mount if used)
+   notes.txt                      (see the form below)
+
+ notes.txt - please fill in:
+   Date(s) and times of each session:
+   Done by: Nivea     Helper(s):
+   Board label / how many boards used (the same board for all tests?):
+   Power source (USB port of laptop / charger 5V 2A / power bank) and cable:
+   Phone model used for the hotspot:       Hotspot band (must be 2.4 GHz):
+   Laptop / phone used for the browser:    Browser name:
+   Arduino IDE version:                    ESP32 board package version:
+   Where the tests were done (room / outdoor), rough temperature, weather:
+   Distance between board and hotspot phone during the 1 m tests:
+   Anything strange: board restarted, got hot, pictures froze, hotspot slept ...
+   Invalid or repeated runs and why:
+   Which tests from this manual you did NOT do:
+   For the picture set: which plants (crop, healthy/diseased, how the disease
+     was confirmed, who confirmed it), and where the plants were photographed:
+
+------------------------------------------------------------------------------
+ TROUBLESHOOTING
+------------------------------------------------------------------------------
+ "Failed to connect to ESP32: Wrong boot mode / Timed out waiting for packet"
+     -> IO0 must be connected to GND while uploading (FTDI case), press RST,
+        then upload. With the MB board hold the BOOT button while it says
+        "Connecting".
+ Camera init failed, "0x105" or "0x20001" or "no frames"
+     -> Power (use a better cable/charger), re-seat the camera ribbon cable
+        (lift the black latch, insert fully, press the latch down), PSRAM
+        must be Enabled. Do not touch the camera ribbon while powered.
+ Board restarts in a loop with "Brownout detector was triggered"
+     -> Not enough power. Different USB port / cable / charger. Never power it
+        from the 3.3 V pin. Write it down in notes.txt - it is a real result.
+ The board never joins the hotspot
+     -> The hotspot is 5 GHz (switch to 2.4 GHz), the name/password in
+        wifi_config.h is wrong (check upper/lower case), you forgot to run
+        sync_shared.bat, or the phone limits connected devices. The board then
+        creates CAM-RESEARCH instead (see Part 2).
+ The page does not open
+     -> Phone/laptop must be on the SAME hotspot. Type the address with http://
+        (not https). Try the numeric address from the Serial Monitor.
+ Live view is blank or "board not reachable"
+     -> Only one live view works at a time: close other tabs that show the
+        board. Press RST and refresh.
+ Picture is upside down
+     -> It should be correct (the rover setting is vertical flip). If it is
+        not, tell the team; do not change files.
+ Picture is blurry
+     -> Move to 25-35 cm from the leaf; hold still; more light.
+ Pictures are not appearing in Downloads
+     -> The browser blocked multiple downloads: allow them for this address.
+ The table disappeared
+     -> The data is stored in the browser. Use the same browser, same address,
+        and do not use a private window. (This is why you download the
+        manifest at the end of EVERY session.)
+
+------------------------------------------------------------------------------
+ RULES FOR THE WHOLE TASK
+------------------------------------------------------------------------------
+ 1. Write down exactly what you did. Do not invent, round up or "fix" numbers.
+ 2. Keep failed and bad runs; explain them in notes.txt.
+ 3. Keep the project private: do not post photos or results online, and do not
+    put names, college or project names into file names. The paper must stay
+    anonymous for the review. Use neutral names (as in this manual).
+ 4. Do not run the AI model on the pictures while collecting. The team does
+    that afterwards, on all pictures at once.
+ 5. If you are unsure about a plant's label or a measurement, say so. "Not sure"
+    is a valid and useful answer.
+
+------------------------------------------------------------------------------
+ A FEW WORDS EXPLAINED
+------------------------------------------------------------------------------
+ RSSI / signal (dBm): Wi-Fi strength. Closer to 0 is stronger.
+     about -30 to -55 very good, -55 to -70 good, -70 to -80 weak,
+     below -80 unreliable.
+ FPS: frames (pictures) per second.
+ Latency / reply time: how long you wait for one answer. Smaller is better.
+ p95: 95 out of 100 pictures were faster than this number. Shows the bad cases.
+ JPEG quality: a number from 4 (best picture, big file) to 63 (poor picture,
+     small file). The rover uses 12.
+ VGA = 640 x 480, QVGA = 320 x 240, SVGA = 800 x 600, XGA = 1024 x 768,
+ UXGA = 1600 x 1200.
+ Burst: several pictures of the same plant, one second apart.
+ Manifest: the list that says, for every picture file, what is in it.
+
+ Thank you, Nivea!
+==============================================================================
